@@ -6,6 +6,11 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
+      - name: Prepare the macOS temporary path used by offline fixtures
+        run: |
+          if [ ! -d /private/tmp ]; then
+            sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /private/tmp
+          fi
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
