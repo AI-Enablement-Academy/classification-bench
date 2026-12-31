@@ -1,6 +1,7 @@
 """Offline tests for the network child boundary and real OS preflight."""
 
 import base64
+import errno
 import json
 import os
 import platform
@@ -147,8 +148,8 @@ class NetworkIsolationTests(unittest.TestCase):
 
     def test_preflight_requires_default_ca_dns_and_public_https_before_admission(self):
         worker = NetworkSandboxedPythonWorker()
-        base = {"capsule": "allowlisted-capsule", "reference": 1, "symlink": 1,
-                "network": 61, "ca_count": 100, "dns_resolved": True,
+        base = {"capsule": "allowlisted-capsule", "reference": errno.EPERM, "symlink": errno.EPERM,
+                "network": errno.ECONNREFUSED, "ca_count": 100, "dns_resolved": True,
                 "public_https": True,
                 "environment_keys": ["LANG", "LC_ALL", "PYTHONIOENCODING"]}
         sources = []
@@ -165,7 +166,8 @@ class NetworkIsolationTests(unittest.TestCase):
         self.assertIn("https://openrouter.ai/api/v1/models", sources[0])
         self.assertTrue(sources[0].startswith("REQUIRE_HTTPS = True\n"))
         self.assertNotIn("chat/completions", sources[0])
-        for field, value in (("ca_count", 0), ("dns_resolved", False), ("public_https", False)):
+        for field, value in (("network", errno.EACCES), ("ca_count", 0),
+                             ("dns_resolved", False), ("public_https", False)):
             broken = {**base, field: value}
             with patch.object(worker, "_require_host"), patch.object(
                     worker, "_launch", return_value=WorkerResult(json.dumps(broken).encode(), b"", 0)):
