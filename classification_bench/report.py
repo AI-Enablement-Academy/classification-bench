@@ -874,8 +874,9 @@ def generate_report(task, plan, labels=None, predictions=None, operations=None, 
         values = sorted({str(row[key]) for row in comparison_rows})
         options = "<option value=''>All</option>" + "".join(
             f"<option value='{_h(value)}'>{_h(value)}</option>" for value in values)
+        report_key = "api_route" if key == "route" else key
         comparison_filters.append(
-            f"<label>{label}<select data-comparison-filter='{key}' data-report-filter='{"api_route" if key == "route" else key}'>{options}</select></label>")
+            f"<label>{label}<select data-comparison-filter='{key}' data-report-filter='{report_key}'>{options}</select></label>")
     script = """window.reportFilters.refreshAliases();
     const passes = [...document.querySelectorAll('.pass')];
     let filterSnapshot = window.reportFilters.getState();
