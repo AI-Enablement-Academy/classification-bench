@@ -307,6 +307,7 @@ def render_repeat_analysis(data):
     """Render bounded tables with selected-pair details and exact evidence links."""
     whole, pairs, conditions = data["whole"], data["pairs"], data["conditions"]
     first = pairs[0] if pairs else None
+    case_status = f"First {min(PAGE_SIZE, first['planned'])} of {first['planned']} planned cases." if first else ""
     condition = next((item for item in conditions if first and first["run_a"] in item["run_ids"]), None)
     static_fields = ""
     if first:
@@ -353,7 +354,7 @@ def render_repeat_analysis(data):
         "<div class='repeat-controls'><label for='repeat-case-field'>Case field<select id='repeat-case-field'><option value=''>All fields</option></select></label>"
         "<label for='repeat-case-outcome'>Case outcome<select id='repeat-case-outcome'><option value='all'>All planned cases</option><option value='changed'>Changed valid labels</option><option value='stable'>Stable valid labels</option><option value='excluded'>Excluded cases</option></select></label>"
         "<button type='button' id='repeat-case-previous'>Previous cases</button><button type='button' id='repeat-case-next'>Next cases</button></div>"
-        f"<p id='repeat-case-status' role='status' aria-live='polite'>{f'First {min(PAGE_SIZE,first["planned"])} of {first["planned"]} planned cases.' if first else ''}</p><div class='repeat-scroll' tabindex='0' role='region' aria-labelledby='repeat-case-caption'><table>"
+        f"<p id='repeat-case-status' role='status' aria-live='polite'>{case_status}</p><div class='repeat-scroll' tabindex='0' role='region' aria-labelledby='repeat-case-caption'><table>"
         "<caption id='repeat-case-caption'>Exact saved case states and comparison reasons</caption><thead><tr><th scope='col'>Case</th><th scope='col'>Comparison</th><th scope='col'>Run A</th><th scope='col'>Run B</th><th scope='col'>Reference coverage</th></tr></thead><tbody id='repeat-case-body'>" + static_cases + "</tbody></table></div></section>"
         "<noscript><p>JavaScript is disabled. The first pair, field, case and condition pages remain readable; each exact A/B link opens saved evidence. Interactive pagination requires local JavaScript.</p></noscript>"
         f"<details><summary>Repeat projection source hashes</summary><p>Analysis: {_h(data['analysis_id'])}; repeat projection: {_h(data['repeat_analysis_id'])}; origin declarations: {_h(data['origin_declarations_sha256'] or 'not supplied')}.</p>"

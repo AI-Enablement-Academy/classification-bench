@@ -175,6 +175,31 @@ def _adapter(config, supplied=None):
     return _runtime(config, supplied).create_adapter(_adapter_config(config))
 
 
+def _read_only_preparation(runtimes, adapters):
+    """Only built-in adapter/runtime pairs promise not to edit the shared plan.
+
+    Extensions and supplied adapters retain per-request hashing: their prepare
+    methods may mutate the plan, including changing it back on a later call.
+    Use exact types so subclasses do not inherit this optimization implicitly.
+    """
+    from .adapters import OpenRouterAdapter
+    from .adapter_runtime import OpenRouterRuntime, DecisionRuntime, SubscriptionRuntime
+
+    pairs = {(OfflineRuntime, SyntheticAdapter), (OfflineRuntime, UnsupportedAdapter),
+             (OpenRouterRuntime, OpenRouterAdapter)}
+    # Match the registry's lazy imports. Offline previews need no CLI workers.
+    runtime_types = {type(runtime) for runtime in runtimes.values()}
+    if DecisionRuntime in runtime_types:
+        from .decision_adapters import DecisionAdapter
+        pairs.add((DecisionRuntime, DecisionAdapter))
+    if SubscriptionRuntime in runtime_types:
+        from .subscription_adapters import SubscriptionAdapter
+        pairs.add((SubscriptionRuntime, SubscriptionAdapter))
+    return all((type(runtimes[key]), type(value)) in pairs and
+               "prepare" not in vars(value) and "source_digests" not in vars(runtimes[key])
+               for key, value in adapters.items())
+
+
 def _load(config_path, adapter=None):
     config, config_bytes = _load_json(config_path)
     if not isinstance(config, dict) or type(config.get("schema_version")) is not int or config["schema_version"] not in (1, 2):
@@ -235,6 +260,10 @@ def _load(config_path, adapter=None):
     by_config = {item["id"]: item for item in experiment["configs"]}
     by_prompt = {item["id"]: item for item in experiment["prompts"]}
     materials = []
+    # Bind once only when all preparation code has the read-only plan contract.
+    # Do not opt a public adapter= override into that contract based on its type.
+    plan_sha = (digest(canonical_bytes(plan)) if adapter is None and
+                _read_only_preparation(runtimes, adapters) else None)
     for ordinal, request in enumerate(plan["requests"], 1):
         cfg = by_config[request["config_id"]]
         current_adapter = adapters[cfg["id"]]
@@ -250,7 +279,7 @@ def _load(config_path, adapter=None):
             raise BenchmarkError("request-count admission must reserve exactly one request")
         source_digests = current_runtime.source_digests(current_adapter)
         manifest = canonical_bytes({"schema_version": 1, "request_id": request["request_id"],
-                                    "plan_sha256": digest(canonical_bytes(plan)),
+                                    "plan_sha256": plan_sha if plan_sha is not None else digest(canonical_bytes(plan)),
                                     "run_sha256": binding, "request_sha256": digest(prepared.body),
                                     "adapter": type(current_adapter).__name__,
                                     **source_digests,
@@ -268,6 +297,8 @@ def _load(config_path, adapter=None):
                           "adapter": current_adapter, "runtime": current_runtime,
                           "config": cfg, "scope": config["scope"],
                           "fields": plan["task"]["fields"]})
+    if plan_sha is not None and digest(canonical_bytes(plan)) != plan_sha:
+        raise BenchmarkError("plan changed during read-only preparation")
     if managed:
         for material in materials:
             logical = material["request"]["request_id"]
